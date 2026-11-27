@@ -6,7 +6,7 @@
 # Blog: wkdaily.cpolar.cn
 #=================================================
 
-name: auto openclash arm64
+name: auto openclash arm64 & x86_64
 
 on:
   schedule:
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       has_update: ${{ steps.compare_versions.outputs.has_update }}
-    
+
     steps:
       - name: Get latest OpenClash stable release
         id: get_latest_release
@@ -38,7 +38,7 @@ jobs:
           IS_PRERELEASE=$(echo "$LATEST_RELEASE" | jq -r '.prerelease // false')
           echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
           echo "is_prerelease=$IS_PRERELEASE" >> $GITHUB_OUTPUT
-          
+
       - name: Get current build version
         id: current_version
         run: |
@@ -46,7 +46,7 @@ jobs:
             "https://api.github.com/repos/${{ github.repository }}/releases/latest" | \
             jq -r '.tag_name // ""')
           echo "current_tag=$CURRENT_TAG" >> $GITHUB_OUTPUT
-          
+
       - name: Compare versions
         id: compare_versions
         run: |
@@ -54,7 +54,7 @@ jobs:
           LATEST="${{ steps.get_latest_release.outputs.tag_name }}"
           IS_PRERELEASE="${{ steps.get_latest_release.outputs.is_prerelease }}"
           FORCE="${{ github.event.inputs.force_build }}"
-          
+
           if [ "$FORCE" == "true" ]; then
             echo "has_update=true" >> $GITHUB_OUTPUT
           elif [ "$IS_PRERELEASE" == "true" ]; then
@@ -73,20 +73,22 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-      - name: Create directories for IPK and APK
-        run: mkdir -p OpenClash openclash-a53-ipk openclash-a53-apk
-        
+      - name: Create directories for IPK and APK (arm64 & x86_64)
+        run: mkdir -p OpenClash openclash-a53-ipk openclash-a53-apk openclash-x86-ipk openclash-x86-apk
+
       - name: Checkout package branch to OpenClash directory
         uses: actions/checkout@v4
         with:
           repository: vernesong/OpenClash
           path: OpenClash
           ref: package
-          
+
       - name: Copy latest openclash IPK & APK to respective directories
         run: |
           cp OpenClash/master/*.ipk openclash-a53-ipk/
           cp OpenClash/master/*.apk openclash-a53-apk/
+          cp OpenClash/master/*.ipk openclash-x86-ipk/
+          cp OpenClash/master/*.apk openclash-x86-apk/
 
       - name: Get version info
         id: extract_version
@@ -96,7 +98,7 @@ jobs:
 
       - name: Create Meta directory for git
         run: mkdir Meta
-      
+
       - name: Checkout core branch to Meta directory
         uses: actions/checkout@v4
         with:
@@ -104,13 +106,21 @@ jobs:
           path: Meta
           ref: core
 
-      - name: Copy latest meta core to both directories
+      - name: Copy latest meta core to arm64 & x86_64 directories
         run: |
+          # ARM64 (aarch64_cortex-a53)
           tar -xzvf Meta/master/meta/clash-linux-arm64.tar.gz -C openclash-a53-ipk
           mv openclash-a53-ipk/clash openclash-a53-ipk/clash_meta
-          
+
           tar -xzvf Meta/master/meta/clash-linux-arm64.tar.gz -C openclash-a53-apk
           mv openclash-a53-apk/clash openclash-a53-apk/clash_meta
+
+          # x86_64 (amd64)
+          tar -xzvf Meta/master/meta/clash-linux-amd64.tar.gz -C openclash-x86-ipk
+          mv openclash-x86-ipk/clash openclash-x86-ipk/clash_meta
+
+          tar -xzvf Meta/master/meta/clash-linux-amd64.tar.gz -C openclash-x86-apk
+          mv openclash-x86-apk/clash openclash-x86-apk/clash_meta
 
       - name: Create install.sh for IPK system (Traditional opkg)
         run: |
@@ -121,6 +131,7 @@ jobs:
               exit 1
           fi
           opkg install *.ipk || exit 1
+          mkdir -p /etc/openclash/core/
           mv clash_meta /etc/openclash/core/
           sleep 10s
           ifconfig br-lan > /dev/null 2>&1
@@ -132,6 +143,7 @@ jobs:
           fi
           EOF
           chmod +x openclash-a53-ipk/install.sh
+          cp openclash-a53-ipk/install.sh openclash-x86-ipk/install.sh
 
       - name: Create install.sh for APK system (OpenWrt 25.10 apk)
         run: |
@@ -154,19 +166,22 @@ jobs:
           fi
           EOF
           chmod +x openclash-a53-apk/install.sh
+          cp openclash-a53-apk/install.sh openclash-x86-apk/install.sh
 
       - name: Clone makeself repository for self-extracting installer
-        run: | 
+        run: |
           git clone https://github.com/megastep/makeself.git
 
-      - name: move openclash directories to makeself & create run files
+      - name: Move openclash directories to makeself & create run files
         run: |
-          mv openclash-a53-ipk makeself/
-          mv openclash-a53-apk makeself/
+          mv openclash-a53-ipk openclash-a53-apk openclash-x86-ipk openclash-x86-apk makeself/
           cd makeself
-          # 还原命名：传统包维持原样（不带 ipk）
+          # ARM64（传统包维持原样，不带 ipk）
           ./makeself.sh openclash-a53-ipk/ openclash-aarch64_cortex-a53-${{ env.version }}.run "by github action" ./install.sh
           ./makeself.sh openclash-a53-apk/ openclash-aarch64_cortex-a53-apk-${{ env.version }}.run "by github action" ./install.sh
+          # x86_64
+          ./makeself.sh openclash-x86-ipk/ openclash-x86-64-${{ env.version }}.run "by github action" ./install.sh
+          ./makeself.sh openclash-x86-apk/ openclash-x86-64-apk-${{ env.version }}.run "by github action" ./install.sh
 
       - name: Generate new tag & release and upload
         uses: softprops/action-gh-release@v2
