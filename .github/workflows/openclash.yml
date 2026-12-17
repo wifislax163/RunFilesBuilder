@@ -179,13 +179,25 @@ jobs:
         run: |
           mv openclash-a53-ipk openclash-a53-apk openclash-x86-ipk openclash-x86-apk makeself/
           cd makeself
-          LABEL=$(printf '\033[93mOpenClash %s\033[0m' "${{ env.version }}")
+          LABEL="OpenClash ${{ env.version }}"
           # ARM64（传统包维持原样，不带 ipk）
           ./makeself.sh openclash-a53-ipk/ openclash-aarch64_cortex-a53-${{ env.version }}.run "$LABEL" ./install.sh
           ./makeself.sh openclash-a53-apk/ openclash-aarch64_cortex-a53-apk-${{ env.version }}.run "$LABEL" ./install.sh
           # x86_64
           ./makeself.sh openclash-x86-ipk/ openclash-x86-64-${{ env.version }}.run "$LABEL" ./install.sh
           ./makeself.sh openclash-x86-apk/ openclash-x86-64-apk-${{ env.version }}.run "$LABEL" ./install.sh
+
+          # 直接修改 .run 头部脚本：让 Uncompressing 行里的 OpenClash 版本号变为加粗亮黄
+          ESC=$(printf '\033')
+          for f in *.run; do
+            sed -i "s|LABEL=\"OpenClash ${{ env.version }}\"|LABEL=\"${ESC}[1;33mOpenClash ${{ env.version }}${ESC}[0m\"|" "$f"
+          done
+
+          # 额外复制一份固定文件名的 latest 包，供外壳程序免 API 直链下载
+          cp openclash-aarch64_cortex-a53-${{ env.version }}.run openclash-aarch64_cortex-a53-latest.run
+          cp openclash-aarch64_cortex-a53-apk-${{ env.version }}.run openclash-aarch64_cortex-a53-apk-latest.run
+          cp openclash-x86-64-${{ env.version }}.run openclash-x86-64-latest.run
+          cp openclash-x86-64-apk-${{ env.version }}.run openclash-x86-64-apk-latest.run
 
       - name: Generate new tag & release and upload
         uses: softprops/action-gh-release@v2
