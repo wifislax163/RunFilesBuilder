@@ -9,6 +9,9 @@
 name: auto openclash arm64 & x86_64
 
 on:
+  push:
+    paths:
+      - '.github/workflows/openclash.yml'
   schedule:
     - cron: '0 0 * * *'   # 每天 UTC 0:00（北京时间 8:00）自动检查一次
   workflow_dispatch:
@@ -55,7 +58,7 @@ jobs:
           IS_PRERELEASE="${{ steps.get_latest_release.outputs.is_prerelease }}"
           FORCE="${{ github.event.inputs.force_build }}"
 
-          if [ "$FORCE" == "true" ]; then
+          if [ "$FORCE" == "true" ] || [ "${{ github.event_name }}" == "push" ]; then
             echo "has_update=true" >> $GITHUB_OUTPUT
           elif [ "$IS_PRERELEASE" == "true" ]; then
             echo "has_update=false" >> $GITHUB_OUTPUT
@@ -176,12 +179,13 @@ jobs:
         run: |
           mv openclash-a53-ipk openclash-a53-apk openclash-x86-ipk openclash-x86-apk makeself/
           cd makeself
+          LABEL=$(printf '\033[93mOpenClash %s\033[0m' "${{ env.version }}")
           # ARM64（传统包维持原样，不带 ipk）
-          ./makeself.sh openclash-a53-ipk/ openclash-aarch64_cortex-a53-${{ env.version }}.run "by github action" ./install.sh
-          ./makeself.sh openclash-a53-apk/ openclash-aarch64_cortex-a53-apk-${{ env.version }}.run "by github action" ./install.sh
+          ./makeself.sh openclash-a53-ipk/ openclash-aarch64_cortex-a53-${{ env.version }}.run "$LABEL" ./install.sh
+          ./makeself.sh openclash-a53-apk/ openclash-aarch64_cortex-a53-apk-${{ env.version }}.run "$LABEL" ./install.sh
           # x86_64
-          ./makeself.sh openclash-x86-ipk/ openclash-x86-64-${{ env.version }}.run "by github action" ./install.sh
-          ./makeself.sh openclash-x86-apk/ openclash-x86-64-apk-${{ env.version }}.run "by github action" ./install.sh
+          ./makeself.sh openclash-x86-ipk/ openclash-x86-64-${{ env.version }}.run "$LABEL" ./install.sh
+          ./makeself.sh openclash-x86-apk/ openclash-x86-64-apk-${{ env.version }}.run "$LABEL" ./install.sh
 
       - name: Generate new tag & release and upload
         uses: softprops/action-gh-release@v2
